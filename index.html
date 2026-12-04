@@ -134,6 +134,7 @@
       </div>
       <footer class="panel-foot">
         <button type="button" class="link" data-open="rules">Rules</button>
+        <button type="button" class="link" id="tutorial-btn">Tutorial</button>
         <label class="speed"><input type="checkbox" id="fast-bots"> Fast computer turns</label>
         <button type="button" class="link" id="leave-game">Leave game</button>
       </footer>
@@ -162,6 +163,18 @@
       <p>The marks above each counter show the size of the force, as on a military map: | under 5, || 5 to 9, X 10 to 17, XX 18 to 29, XXX 30 or more.</p>
       <p class="hint">Shortcuts: right-click deploys 5 troops, or blitzes a target. Enter attacks, B blitzes, E ends the phase, Esc clears the selection. Scroll or pinch to zoom, drag to move the map.</p>
       <div class="row end"><button class="btn primary" value="close">Got it</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="ask-tutorial" class="ask" aria-labelledby="ask-title">
+    <form method="dialog">
+      <p class="ask-kicker">Before the first shot</p>
+      <h2 id="ask-title">Hey, do you know how to play?</h2>
+      <p>New to world-conquest games? A coach can walk you through your first two rounds, one click at a time, then let you carry on the game on your own.</p>
+      <div class="ask-choices">
+        <button class="btn quiet big-choice" value="play"><b>Yes, I know how to play</b><span>Jump straight in.</span></button>
+        <button class="btn primary big-choice" value="tutorial" autofocus><b>No, show me the tutorial</b><span>Guided play for two rounds.</span></button>
+      </div>
     </form>
   </dialog>
 

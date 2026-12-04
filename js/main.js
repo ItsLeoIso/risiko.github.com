@@ -4,6 +4,7 @@ import { Board } from './render.js';
 import { COLORS, CARD_NAMES, owned, continentBonus, canFortify, setValue, bestSet } from './game.js';
 import { LocalSession, HostSession, GuestSession, CLIENT_ID, botName, freeColor, loadSave, clearSave, loadJoin } from './session.js';
 import { pickTransport, cleanCode } from './net.js';
+import { Coach } from './tutorial.js';
 
 const $ = (sel) => document.querySelector(sel);
 const h = (tag, attrs = {}, ...kids) => {
@@ -12,7 +13,7 @@ const h = (tag, attrs = {}, ...kids) => {
     const v = attrs[k];
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+    else if (k === 'style' && typeof v === 'object') for (const sk in v) { if (sk.startsWith('--')) e.style.setProperty(sk, v[sk]); else e.style[sk] = v[sk]; }
     else if (k === 'class') e.className = v;
     else e.setAttribute(k, v === true ? '' : v);
   }
@@ -35,6 +36,32 @@ let lastState = null;
 let feed = [];
 let feedSeen = new Set();
 const ui = { sel: -1, target: -1, dice: 3, fortTo: -1, moveN: 0, occupyN: 0, placeN: 1, cards: new Set() };
+let shownBattle = null; // last battle stays in the dice tray until the turn changes
+let offerTutorial = false; // ask "do you know how to play?" when the next game starts
+const holds = { ask: false, coach: false };
+
+/** Computer players wait while the tutorial pop-up or a tutorial step that needs reading is open. */
+function hold(kind, on) {
+  if (holds[kind] === on) return;
+  holds[kind] = on;
+  if (session?.setPaused && session.role === 'local') session.setPaused(holds.ask || holds.coach);
+  else if (session?.setPaused && kind === 'ask') session.setPaused(on); // online: never hold friends up for long
+}
+
+const coach = new Coach({
+  state: () => session?.state,
+  map: () => board.map,
+  board: () => board,
+  ui,
+  actor: () => actor(),
+  mine: () => session?.mySeats() || [],
+  colorOf: (p) => color(session.state.players[p]),
+  pause: (on) => hold('coach', on),
+  done: (completed) => {
+    if (session) session.botSpeed = localStorage.getItem(FAST_KEY) === '1' ? 0.3 : 1;
+    if (completed) banner('Good luck, commander', '#f2b33d');
+  },
+});
 
 // ---------------------------------------------------------------- helpers
 
@@ -280,6 +307,8 @@ $('#local-start').addEventListener('click', () => {
   s.settings = { ...local.settings };
   s.mapId = concreteMapId(local.mapId);
   startSession(s);
+  offerTutorial = seats.some((x) => !x.bot);
+  if (offerTutorial) hold('ask', true);
   s.start();
 });
 
@@ -431,6 +460,8 @@ $('#lobby-add-bot').addEventListener('click', () => {
 $('#lobby-start').addEventListener('click', () => {
   if (session.seats.length < 2) { $('#lobby-error').textContent = 'Add a computer or wait for a friend: you need at least 2 players.'; return; }
   session.mapId = concreteMapId(session.mapId);
+  offerTutorial = true;
+  hold('ask', true);
   session.start();
 });
 $('#lobby-leave').addEventListener('click', () => leaveToHome());
@@ -442,12 +473,16 @@ function startSession(s) {
   session = s;
   lastState = null;
   feed = []; feedSeen = new Set();
+  coach.stop();
+  holds.ask = holds.coach = false;
+  offerTutorial = false;
   resetUi();
   s.botSpeed = localStorage.getItem(FAST_KEY) === '1' ? 0.3 : 1;
   s.on((kind, data) => {
     if (session !== s) return;
     switch (kind) {
       case 'state':
+        if (app.dataset.screen === 'lobby') offerTutorial = true;
         if (app.dataset.screen !== 'game') enterGame();
         onState(data);
         break;
@@ -481,9 +516,41 @@ function enterGame() {
   $('#chat-form').hidden = session.role === 'local';
   $('#fast-bots').checked = localStorage.getItem(FAST_KEY) === '1';
   if (session.state) { ensureBoard(session.state.mapId); onState(session.state); }
+  if (offerTutorial) {
+    offerTutorial = false;
+    if (session.mySeats().length) askTutorial();
+    else hold('ask', false);
+  }
 }
 
+function askTutorial() {
+  const d = $('#ask-tutorial');
+  hold('ask', true);
+  d.returnValue = '';
+  d.showModal();
+}
+
+$('#tutorial-btn').addEventListener('click', () => {
+  if (!session?.state || !session.mySeats().length) { toast('The tutorial needs a player on this device.'); return; }
+  if (session.state.phase === 'gameover') return;
+  if (localStorage.getItem(FAST_KEY) !== '1') session.botSpeed = 1.5;
+  coach.start();
+});
+
+$('#ask-tutorial').addEventListener('close', () => {
+  const d = $('#ask-tutorial');
+  if (!session?.state) return;
+  if (d.returnValue === 'tutorial') {
+    if (localStorage.getItem(FAST_KEY) !== '1') session.botSpeed = 1.5;
+    coach.start();
+  }
+  hold('ask', false);
+  render();
+});
+
 function leaveToHome(error) {
+  coach.stop();
+  $('#ask-tutorial').open && $('#ask-tutorial').close('cancel');
   if (session) session.leave();
   session = null;
   lastState = null;
@@ -557,6 +624,8 @@ function onState(s) {
   if (s.phase === 'occupy' && (!prev || prev.phase !== 'occupy')) ui.occupyN = s.pending.max;
   ui.cards = new Set([...ui.cards].filter((i) => i < (s.players[s.turn]?.cards.length || 0)));
 
+  if (s.battle) shownBattle = s.battle;
+  else if (!prev || prev.turn !== s.turn) shownBattle = null;
   // effects
   if (prev && s.battle && s.seq !== prev.seq) {
     board.arrow(s.battle.from, s.battle.to, 'attack');
@@ -611,6 +680,7 @@ function render() {
   renderPlayers();
   renderContinents();
   renderLog();
+  coach.update();
 }
 
 function dispatch(action) {
@@ -871,7 +941,7 @@ function renderDice() {
   const s = session.state;
   const tray = $('#dice');
   tray.innerHTML = '';
-  const b = s.battle;
+  const b = s.battle || shownBattle;
   if (!b) return;
   const T = board.map.territories;
   const ac = color(s.players[b.attacker]), dc = color(s.players[b.defender]);
@@ -914,7 +984,7 @@ function renderHand() {
   box.append(h('div', { class: 'hand-head' }, h('h2', { class: 'sub' }, `Cards (${hand.length})`), hand.length >= 3 && canTrade ? btn('Best set', () => {
     const b = bestSet(board.map, s, p);
     if (!b) { toast('No set in your hand yet: you need three of a kind, one of each, or a Special Ops card with a pair.'); return; }
-    ui.cards = new Set(b.idx); renderHand();
+    ui.cards = new Set(b.idx); renderHand(); coach.update();
   }, 'small quiet') : ''));
   if (!hand.length) { box.append(h('p', { class: 'hint' }, 'Capture at least one territory in a turn to earn a card.')); return; }
   const row = h('div', { class: 'cards' });
@@ -923,7 +993,7 @@ function renderHand() {
     const el = h('button', {
       type: 'button', class: 'card', 'aria-pressed': String(ui.cards.has(i)), disabled: !canTrade,
       title: c.t >= 0 ? `${CARD_NAMES[c.kind]} · ${T[c.t].name}${ownsIt ? ' (you hold it: +2 when traded)' : ''}` : 'Special Ops: counts as any unit',
-      onclick: () => { if (ui.cards.has(i)) ui.cards.delete(i); else if (ui.cards.size < 3) ui.cards.add(i); renderHand(); },
+      onclick: () => { if (ui.cards.has(i)) ui.cards.delete(i); else if (ui.cards.size < 3) ui.cards.add(i); renderHand(); coach.update(); },
     });
     el.innerHTML = `<span class="kind">${CARD_NAMES[c.kind]}</span>${CARD_ICON[c.kind]}<span class="${ownsIt ? 'own' : ''}">${c.t >= 0 ? esc(T[c.t].name) : 'Any unit'}</span>`;
     row.append(el);

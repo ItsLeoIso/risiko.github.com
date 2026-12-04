@@ -119,10 +119,17 @@ class Authority extends Base {
     } catch { /* storage full or disabled: saving is best-effort */ }
   }
 
+  /** Hold computer players (for example while a pop-up asks the player something). */
+  setPaused(paused) {
+    this.paused = paused;
+    if (paused) clearTimeout(this.botTimer);
+    else this.scheduleBot();
+  }
+
   scheduleBot() {
     clearTimeout(this.botTimer);
     const s = this.state;
-    if (!s || s.phase === 'gameover') return;
+    if (!s || s.phase === 'gameover' || this.paused) return;
     const pl = s.players[s.turn];
     if (!pl.bot) return;
     const base = { setup: 90, reinforce: 260, attack: 520, occupy: 280, fortify: 420 }[s.phase] || 300;

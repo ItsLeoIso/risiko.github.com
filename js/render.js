@@ -173,6 +173,23 @@ export class Board {
     this.tokenScale = k;
     for (const tok of this.token) tok.g.setAttribute('transform', `translate(${tok.x},${tok.y}) scale(${k})`);
     for (const lb of this.contLabels) lb.style.fontSize = f(15 * Math.min(k, 2.2)) + 'px';
+    if (this.hintIds) this.hint(this.hintIds);
+  }
+
+  /** Pulsing rings around territories the tutorial points at. */
+  hint(tids = []) {
+    if (!this.hintG) this.hintG = el('g', { class: 'hints' }, this.svg);
+    else this.svg.appendChild(this.hintG); // stay on top
+    this.hintIds = tids;
+    this.hintG.innerHTML = '';
+    const k = this.tokenScale || 1;
+    for (const t of tids) {
+      const tok = this.token[t];
+      if (!tok) continue;
+      const g = el('g', { transform: `translate(${tok.x},${tok.y}) scale(${k})` }, this.hintG);
+      el('circle', { r: 21, class: 'hint-ring' }, g);
+      el('circle', { r: 21, class: 'hint-ring late' }, g);
+    }
   }
 
   /** Draw an arrow from one territory to another (attack or troop movement). kind: 'attack' | 'move'. */

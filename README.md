@@ -18,6 +18,13 @@ npm start
 
 Then open http://localhost:8080.
 
+## Tutorial
+
+When a game starts you are asked whether you know how to play. Pick the tutorial and a coach guides you
+through your first two full rounds on the real board: it says what to click, makes the suggested
+territory pulse and highlights the right button, then lets you carry on alone. You can skip it at any
+time, or restart it from the **Tutorial** link at the bottom of the side panel.
+
 ## How a turn works
 
 1. **Reinforce.** You get one army per three territories (at least 3), plus the bonus of every theatre
@@ -49,6 +56,7 @@ code and players reconnect. To try it in one browser, open two tabs with `?trans
 | `js/render.js` | SVG board |
 | `js/session.js`, `js/net.js` | Local, host and guest sessions; transports |
 | `js/main.js` | Menus, lobby, controls, zoom and pan |
+| `js/tutorial.js` | The tutorial coach |
 
 Run the tests with `npm test`.
 

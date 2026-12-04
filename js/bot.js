@@ -17,7 +17,7 @@ function threat(map, s, t) {
   return enemyNeighbours(map, s, t).reduce((a, n) => a + s.armies[n], 0);
 }
 
-function bestReinforce(map, s, p) {
+export function bestReinforce(map, s, p) {
   const cs = continentScores(map, s, p);
   const mine = owned(s, p);
   let best = mine[0], score = -Infinity;
@@ -37,7 +37,7 @@ function bestReinforce(map, s, p) {
   return best;
 }
 
-function bestAttack(map, s, p) {
+export function bestAttack(map, s, p) {
   const cs = continentScores(map, s, p);
   const alive = s.players.filter((pl) => pl.alive).length;
   let best = null;
@@ -66,7 +66,7 @@ function bestAttack(map, s, p) {
   return best;
 }
 
-function bestFortify(map, s, p) {
+export function bestFortify(map, s, p) {
   const mine = owned(s, p);
   let best = null;
   for (const t of mine) {
